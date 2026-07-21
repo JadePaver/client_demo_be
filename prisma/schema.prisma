@@ -1,0 +1,192 @@
+// Prisma schema for Aspentech Solutions client demo
+// Database: MySQL (client_demo)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Users ────────────────────────────────────────────────────────────────────
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String   @db.VarChar(200)
+  email     String   @unique @db.VarChar(320)
+  password  String   @db.VarChar(255)
+  role      String   @default("client") @db.VarChar(20) // "client" | "staff" | "admin"
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  inquiries       ContactInquiry[]
+  responses       InquiryResponse[]
+  assignments     ProjectAssignment[]
+  projectUpdates  ProjectUpdate[]
+  meetingRequests MeetingRequest[]
+
+  @@index([email])
+  @@map("users")
+}
+
+// ─── Templates ───────────────────────────────────────────────────────────────
+
+model Template {
+  id          String   @id @db.VarChar(50)
+  slug        String   @unique @db.VarChar(100)
+  name        String   @db.VarChar(200)
+  icon        String   @db.VarChar(50)
+  category    String   @db.VarChar(100)
+  accent      String   @db.VarChar(20)
+  gradient    String   @db.VarChar(255)
+  tagline     String   @db.VarChar(500)
+  description String   @db.Text
+  image       String   @db.VarChar(500)
+  benefits    Json
+  modules     Json
+  stack       Json
+  useCases    Json
+  metrics     Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  inquiries ContactInquiry[]
+
+  @@map("templates")
+}
+
+// ─── Features (optional add-on modules) ──────────────────────────────────────
+
+model Feature {
+  id          String   @id @db.VarChar(50)
+  icon        String   @db.VarChar(50)
+  name        String   @db.VarChar(200)
+  category    String   @db.VarChar(100)
+  description String   @db.Text
+  complexity  Int      @db.TinyInt
+  value       String   @db.VarChar(255)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("features")
+}
+
+// ─── Contact / Lead Inquiries ─────────────────────────────────────────────────
+
+model ContactInquiry {
+  id                Int       @id @default(autoincrement())
+  name              String    @db.VarChar(200)
+  org               String    @default("") @db.VarChar(200)
+  email             String    @db.VarChar(320)
+  phone             String    @default("") @db.VarChar(50)
+  budget            String    @default("") @db.VarChar(50)
+  timeline          String    @default("") @db.VarChar(50)
+  message           String    @db.Text
+  selectedFeatures  Json      @default("[]")
+  status            String    @default("new") @db.VarChar(20) // new | reviewed | in_progress | converted | closed
+  projectTitle      String?   @db.VarChar(200) // staff sets this when project starts
+  estimatedDelivery DateTime? // target delivery date set by staff
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  templateId String?   @db.VarChar(50)
+  template   Template? @relation(fields: [templateId], references: [id])
+
+  userId Int?
+  user   User? @relation(fields: [userId], references: [id])
+
+  responses       InquiryResponse[]
+  assignments     ProjectAssignment[]
+  updates         ProjectUpdate[]
+  meetingRequests MeetingRequest[]
+
+  @@index([email])
+  @@index([status])
+  @@index([createdAt])
+  @@index([userId])
+  @@map("contact_inquiries")
+}
+
+// ─── Staff responses on inquiries ────────────────────────────────────────────
+
+model InquiryResponse {
+  id         Int      @id @default(autoincrement())
+  message    String   @db.Text
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  inquiryId Int
+  inquiry   ContactInquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+
+  authorId Int
+  author   User @relation(fields: [authorId], references: [id])
+
+  @@index([inquiryId])
+  @@map("inquiry_responses")
+}
+
+// ─── Project team assignments ─────────────────────────────────────────────────
+
+model ProjectAssignment {
+  id         Int      @id @default(autoincrement())
+  role       String   @default("Developer") @db.VarChar(50) // Lead, Developer, Designer, Analyst, QA
+  assignedAt DateTime @default(now())
+
+  inquiryId Int
+  inquiry   ContactInquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+
+  userId Int
+  user   User @relation(fields: [userId], references: [id])
+
+  @@unique([inquiryId, userId])
+  @@index([inquiryId])
+  @@map("project_assignments")
+}
+
+// ─── Project progress updates (posted by team) ───────────────────────────────
+
+model ProjectUpdate {
+  id        Int      @id @default(autoincrement())
+  title     String   @db.VarChar(300)
+  content   String   @db.Text
+  type      String   @default("update") @db.VarChar(20) // update | milestone | blocker
+  isPublic  Boolean  @default(true) // false = internal team note only
+  createdAt DateTime @default(now())
+
+  inquiryId Int
+  inquiry   ContactInquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+
+  authorId Int
+  author   User @relation(fields: [authorId], references: [id])
+
+  @@index([inquiryId])
+  @@map("project_updates")
+}
+
+// ─── Meeting requests from client ─────────────────────────────────────────────
+
+model MeetingRequest {
+  id             Int       @id @default(autoincrement())
+  topic          String    @db.VarChar(300)
+  preferredDates Json      // [{ date: "2024-12-15", time: "10:00" }, ...]
+  message        String    @default("") @db.Text
+  status         String    @default("pending") @db.VarChar(20) // pending | scheduled | declined | completed
+  scheduledAt    DateTime?
+  meetingLink    String?   @db.VarChar(500)
+  staffNotes     String?   @db.Text
+  declineReason  String?   @db.Text
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  inquiryId Int
+  inquiry   ContactInquiry @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+
+  requestedById Int
+  requestedBy   User @relation(fields: [requestedById], references: [id])
+
+  @@index([inquiryId])
+  @@map("meeting_requests")
+}
